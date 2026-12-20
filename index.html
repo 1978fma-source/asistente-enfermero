@@ -111,8 +111,8 @@
 <div class="app">
   <header>
     <div>
-      <h1>onsulta Clínica de Guardia</h1>
-      <div class="sub">Fernando · Consulta local rápida</div>
+      <h1>Consulta Clínica de Guardia</h1>
+      <div class="sub">Fernando · Consulta local por reglas · No es una IA</div>
     </div>
     <div class="row">
       <button class="btn" onclick="toggleBox('ecg-box')">ECG</button>
@@ -128,9 +128,13 @@
       <button class="chip" onclick="mostrarCaso('sepsis')">Sepsis</button>
       <button class="chip" onclick="mostrarCaso('rcp')">PCR / RCP</button>
       <button class="chip" onclick="mostrarCaso('anafilaxia')">Anafilaxia</button>
+      <button class="chip" onclick="mostrarCaso('agitacion_miosis')">Agitación + miosis</button>
+      <button class="chip" onclick="mostrarCaso('ictus')">Ictus</button>
+      <button class="chip" onclick="mostrarCaso('hipoglucemia')">Hipoglucemia</button>
+      <button class="chip" onclick="mostrarCaso('disnea')">Disnea</button>
     </div>
     <div class="row">
-      <textarea id="consulta-inp" placeholder="Escribe aquí una consulta o palabra clave (ej: dolor torácico, sepsis, rcp, anafilaxia)..."></textarea>
+      <textarea id="consulta-inp" placeholder="Escribe signos o motivo (ej: agitación, hipertensión, pupilas mióticas, glucemia normal)..."></textarea>
       <button class="btn btn-pri" onclick="enviarConsulta()">Consultar</button>
     </div>
     <div id="salida-box" class="grid-2"></div>
@@ -264,6 +268,8 @@
 </div>
 
 <script>
+// Consulta local por reglas: no hay IA ni conexión externa.
+// Solo reconoce los cuadros programados abajo. Si no encaja, lo dice.
 const CASOS = {
   torax: {
     t: "Dolor torácico agudo",
@@ -292,15 +298,175 @@ const CASOS = {
     b: "Vigilar vía aérea, saturación y perfusión; acceso venoso si hay compromiso sistémico.",
     c: "Adrenalina intramuscular según dosis/protocolo y medidas de soporte indicadas.",
     d: "Estridor, broncoespasmo severo, hipotensión o vigilancia de posible reacción bifásica."
+  },
+  agitacion_miosis: {
+    t: "Agitación con miosis · cuadro discordante",
+    a: "No encaja limpio en un solo toxíndrome: la miosis tira a opioide/colinérgico y la agitación con hipertensión tira a simpaticomimético, abstinencia o causa orgánica. Pensar consumo mixto, medicación, abstinencia o patología neurológica antes de etiquetarlo de ansiedad.",
+    b: "Dato que lo separa: frecuencia respiratoria y nivel de conciencia. Bradipnea/somnolencia = opioide. Secreciones, bradicardia o broncorrea = colinérgico. Hipertermia, clonus o hiperreflexia = serotoninérgico. Revisar consumo, medicación y última dosis.",
+    c: "ABCDE, constantes completas con Tª, glucemia ya descartada si es normal, ECG, vía venosa y contención verbal/ambiental; sedación solo según prescripción y protocolo, vigilando vía aérea.",
+    d: "Depresión respiratoria, caída del nivel de conciencia, hipertermia, convulsión, dolor torácico o hipertensión con síntomas de órgano diana."
+  },
+  agitacion: {
+    t: "Agitación psicomotriz",
+    a: "Descartar causa orgánica antes que psiquiátrica: hipoxia, hipoglucemia, intoxicación/abstinencia, infección, dolor, retención urinaria o patología neurológica.",
+    b: "Constantes completas con Tª y SatO2, glucemia, pupilas, piel (seca/sudorosa), tono y reflejos, consumo y medicación reciente.",
+    c: "Seguridad del paciente y del equipo, desescalada verbal, vía venosa si procede y medicación solo según prescripción/protocolo.",
+    d: "Hipertermia, rigidez/clonus, convulsión, depresión respiratoria tras sedación o deterioro de conciencia."
+  },
+  opioide: {
+    t: "Toxíndrome opioide",
+    a: "Miosis con depresión respiratoria y/o de conciencia: asegurar ventilación y oxigenación es lo primero.",
+    b: "Frecuencia respiratoria, SatO2/capnografía si disponible, nivel de conciencia y consumo o medicación opioide.",
+    c: "Soporte ventilatorio, aviso médico/emergencias y naloxona según prescripción y protocolo vigente; vigilar re-sedación.",
+    d: "Apnea, hipoxia persistente, edema pulmonar o recaída tras respuesta inicial."
+  },
+  simpaticomimetico: {
+    t: "Toxíndrome simpaticomimético / abstinencia",
+    a: "Agitación con hipertensión, taquicardia, midriasis y sudoración: cocaína/anfetaminas, abstinencia alcohólica o tirotoxicosis entre las causas.",
+    b: "Tª, ECG, glucemia, consumo y hora de última ingesta/dosis, temblor y signos de abstinencia.",
+    c: "Ambiente tranquilo, monitorización, vía venosa, enfriamiento si hipertermia y sedación según prescripción/protocolo.",
+    d: "Hipertermia, dolor torácico, arritmias, convulsión o rabdomiólisis."
+  },
+  anticolinergico: {
+    t: "Toxíndrome anticolinérgico",
+    a: "Midriasis, piel seca y caliente, mucosas secas, taquicardia, retención urinaria y delirio/agitación.",
+    b: "Medicación anticolinérgica o antihistamínica, Tª, vejiga, ruidos intestinales y ECG.",
+    c: "Monitorización, vía venosa, enfriamiento si hipertermia y aviso médico; evitar añadir fármacos anticolinérgicos.",
+    d: "Hipertermia, convulsión, arritmias o deterioro de conciencia."
+  },
+  serotoninergico: {
+    t: "Síndrome serotoninérgico",
+    a: "Agitación con hipertermia, sudoración, temblor, hiperreflexia y clonus, sobre todo tras cambio o suma de fármacos serotoninérgicos.",
+    b: "Clonus e hiperreflexia (dato clave), Tª, rigidez, medicación reciente y combinaciones.",
+    c: "Suspender desencadenante, monitorización, vía venosa, enfriamiento y sedación según prescripción/protocolo; aviso médico urgente.",
+    d: "Hipertermia grave, rigidez intensa, convulsión o inestabilidad hemodinámica."
+  },
+  abstinencia: {
+    t: "Abstinencia alcohólica",
+    a: "Temblor, ansiedad, sudoración, taquicardia e hipertensión tras dejar o reducir alcohol; vigilar evolución a delirium tremens.",
+    b: "Hora de última ingesta, consumo habitual, convulsiones previas, glucemia, Tª y nivel de conciencia.",
+    c: "Monitorización, vía venosa, tiamina y benzodiacepina según prescripción/protocolo; ambiente tranquilo y vigilado.",
+    d: "Convulsión, alucinaciones, hipertermia, agitación grave o deterioro de conciencia."
+  },
+  hipoglucemia: {
+    t: "Hipoglucemia",
+    a: "Confirmar glucemia capilar y tratar sin demora según nivel de conciencia y capacidad de deglución.",
+    b: "Medicación antidiabética/insulina, última ingesta, alcohol y causa desencadenante.",
+    c: "Glucosa oral si puede tragar o vía venosa/glucagón según prescripción y protocolo; recontrolar glucemia y conciencia.",
+    d: "No recupera conciencia tras normalizar glucemia, convulsión o hipoglucemia recurrente."
+  },
+  ictus: {
+    t: "Código Ictus",
+    a: "Hora de inicio o última vez visto bien, escala neurológica y activación del código según protocolo local.",
+    b: "Glucemia capilar inmediata, constantes, ECG, anticoagulantes y déficit focal (cara, brazo, lenguaje).",
+    c: "Vía venosa, nada por boca hasta valoración, monitorización y traslado prioritario según protocolo.",
+    d: "Deterioro de conciencia, convulsión, vómitos/aspiración o inestabilidad hemodinámica."
+  },
+  convulsion: {
+    t: "Crisis convulsiva",
+    a: "Proteger de lesiones, cronometrar la crisis, no introducir nada en la boca y vigilar vía aérea al ceder.",
+    b: "Glucemia, Tª, consumo/abstinencia, medicación, traumatismo y duración/recuperación postcrítica.",
+    c: "Oxígeno si hipoxemia, vía venosa y benzodiacepina según prescripción/protocolo si crisis prolongada.",
+    d: "Crisis >5 minutos, repetidas sin recuperar conciencia, hipoxia o traumatismo asociado."
+  },
+  disnea: {
+    t: "Disnea aguda",
+    a: "Posición incorporada, SatO2, frecuencia respiratoria, auscultación y constantes completas.",
+    b: "Sibilancias, crepitantes, edema, dolor torácico, fiebre y antecedentes de asma/EPOC/insuficiencia cardíaca.",
+    c: "Oxigenoterapia según saturación objetivo, vía venosa y broncodilatadores u otros fármacos según prescripción/protocolo.",
+    d: "Silencio auscultatorio, cianosis, agotamiento, alteración de conciencia o SatO2 que no remonta."
+  },
+  crisis_hipertensiva: {
+    t: "Hipertensión con síntomas de alarma",
+    a: "Repetir TA con manguito adecuado y buscar daño de órgano diana: dolor torácico, disnea, déficit neurológico, alteraciones visuales.",
+    b: "ECG, glucemia, síntomas neurológicos, medicación y adherencia antihipertensiva.",
+    c: "Monitorización, vía venosa si procede, reposo y tratamiento según prescripción/protocolo; no bajar la TA de golpe sin indicación.",
+    d: "Dolor torácico, disnea, déficit focal, cefalea intensa con vómitos o deterioro de conciencia."
+  },
+  sincope: {
+    t: "Síncope",
+    a: "Decúbito, constantes con TA/FC, glucemia y ECG precoz.",
+    b: "Pródromos, desencadenante, dolor torácico/palpitaciones, medicación y ortostatismo si procede.",
+    c: "Vía venosa si inestabilidad o sospecha cardíaca y observación según protocolo.",
+    d: "ECG anormal, síncope de esfuerzo, dolor torácico, disnea o recurrencia."
+  },
+  hemorragia: {
+    t: "Hemorragia",
+    a: "Compresión directa si es externa, constantes completas y estimación de pérdidas.",
+    b: "Origen, anticoagulantes/antiagregantes, signos de shock y hemoglobina si disponible.",
+    c: "Vía venosa de buen calibre, monitorización, aviso médico/emergencias y fluidos/sangre según prescripción/protocolo.",
+    d: "Hipotensión, taquicardia, palidez/sudoración, alteración de conciencia o sangrado no controlado."
   }
 };
+
+function escaparHtml(s) {
+  return s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+function normalizar(s) {
+  return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+
+const SIGNOS = [
+  ["agitación", ["agitacion", "agitado", "agitada"]],
+  ["ansiedad", ["ansiedad", "ansioso", "ansiosa", "nervioso", "nerviosa"]],
+  ["hipertensión", ["hipertension", "tension alta", "ta alta", "tension elevada"]],
+  ["hipotensión", ["hipotension", "tension baja", "ta baja"]],
+  ["miosis", ["miosis", "miotica", "mioticas", "pupilas pequenas", "pupila pequena"]],
+  ["midriasis", ["midriasis", "midriatica", "pupilas dilatadas", "pupilas grandes"]],
+  ["glucemia normal", ["glucemia normal", "glucosa normal"]],
+  ["fiebre", ["fiebre", "febril", "hipertermia"]],
+  ["taquicardia", ["taquicardia", "fc alta", "pulso rapido"]],
+  ["bradipnea", ["bradipnea", "respira lento", "depresion respiratoria"]],
+  ["disnea", ["disnea", "falta de aire", "ahogo"]],
+  ["dolor torácico", ["dolor toracico", "dolor en el pecho", "opresion toracica"]],
+  ["alteración de conciencia", ["alterado", "alterada", "confuso", "confusa", "somnolencia", "estupor", "coma"]],
+  ["sudoración", ["sudoracion", "sudoroso", "sudorosa", "diaforesis"]],
+  ["temblor", ["temblor", "temblores"]],
+  ["clonus", ["clonus"]],
+  ["convulsión", ["convulsion", "convulsiona", "convulsiones"]]
+];
+
+function signosDetectados(txt) {
+  return SIGNOS.filter(([, claves]) => claves.some(k => txt.includes(k))).map(([nombre]) => nombre);
+}
+
+function detectarCaso(txt) {
+  const has = (...claves) => claves.some(k => txt.includes(k));
+  const agitacion = has("agitacion", "agitado", "agitada", "ansiedad", "nervioso", "nerviosa", "alterado", "alterada");
+  const miosis = has("miosis", "miotica", "mioticas", "pupilas pequenas", "pupila pequena");
+  const midriasis = has("midriasis", "midriatica", "pupilas dilatadas", "pupilas grandes");
+
+  if (has("anafil")) return "anafilaxia";
+  if (has("rcp", "pcr", "paro cardiaco", "parada cardiaca", "sin pulso", "no respira")) return "rcp";
+  if (has("dolor toracico", "dolor en el pecho", "opresion toracica", "infarto", "sca", "angina")) return "torax";
+  if (has("sepsis", "septico", "septica")) return "sepsis";
+  if (has("ictus", "hemiparesia", "hemiplejia", "desviacion de la comisura", "afasia", "disartria")) return "ictus";
+  if (has("hipoglucemia", "glucemia baja", "glucosa baja", "azucar baja", "azucar bajo")) return "hipoglucemia";
+  if (has("convulsion", "convulsiona", "convulsiones", "crisis comicial", "status epileptico")) return "convulsion";
+  if (has("hemorragia", "sangrado abundante", "hematemesis", "melena", "hemoptisis")) return "hemorragia";
+  if (has("serotonin", "clonus")) return "serotoninergico";
+  if (has("anticolinergico", "piel seca") && midriasis) return "anticolinergico";
+  if (has("abstinencia", "delirium tremens") || (has("alcohol") && has("temblor", "sudoracion", "agitacion"))) return "abstinencia";
+  if (has("opioide", "heroina", "morfina", "fentanilo", "metadona") ||
+      (miosis && has("bradipnea", "respira lento", "depresion respiratoria", "somnolencia", "estupor", "coma", "apnea"))) return "opioide";
+  if (agitacion && miosis) return "agitacion_miosis";
+  if (has("cocaina", "anfetamina", "simpaticomimetico") ||
+      (agitacion && (midriasis || has("taquicardia", "hipertension", "sudoracion")))) return "simpaticomimetico";
+  if (has("crisis hipertensiva") ||
+      (has("hipertension", "tension alta", "tension elevada") && has("cefalea intensa", "vision borrosa", "deficit", "disnea"))) return "crisis_hipertensiva";
+  if (has("disnea", "falta de aire", "broncoespasmo", "crisis asmatica", "sibilancias", "epoc")) return "disnea";
+  if (has("sincope", "desmayo", "perdida de conciencia breve")) return "sincope";
+  if (agitacion) return "agitacion";
+  return null;
+}
 
 function pintarCaso(c) {
   const box = document.getElementById("salida-box");
   box.innerHTML = `
-    <div class="sec s1"><div class="sec-t">1. Actuación inicial · ${c.t}</div><div class="sec-b">${c.a}</div></div>
-    <div class="sec s2"><div class="sec-t">2. Cuidados y control</div><div class="sec-b">${c.b}</div></div>
-    <div class="sec s3"><div class="sec-t">3. Soporte y medicación</div><div class="sec-b">${c.c}</div></div>
+    <div class="sec s1"><div class="sec-t">1. Orientación · ${c.t}</div><div class="sec-b">${c.a}</div></div>
+    <div class="sec s2"><div class="sec-t">2. Comprobar · dato que lo separa</div><div class="sec-b">${c.b}</div></div>
+    <div class="sec s3"><div class="sec-t">3. Actuación y soporte</div><div class="sec-b">${c.c}</div></div>
     <div class="sec s4"><div class="sec-t">4. Signos de alarma</div><div class="sec-b">${c.d}</div></div>
   `;
 }
@@ -310,18 +476,19 @@ function mostrarCaso(clave) {
 }
 
 function enviarConsulta() {
-  const txt = document.getElementById("consulta-inp").value.trim().toLowerCase();
-  if (!txt) return;
-  if (txt.includes("torac") || txt.includes("torác") || txt.includes("pecho")) return mostrarCaso("torax");
-  if (txt.includes("sepsis")) return mostrarCaso("sepsis");
-  if (txt.includes("rcp") || txt.includes("pcr") || txt.includes("paro")) return mostrarCaso("rcp");
-  if (txt.includes("anafil")) return mostrarCaso("anafilaxia");
+  const original = document.getElementById("consulta-inp").value.trim();
+  if (!original) return;
+  const txt = normalizar(original);
+  const clave = detectarCaso(txt);
+  if (clave) return mostrarCaso(clave);
+  const signos = signosDetectados(txt);
   pintarCaso({
-    t: txt,
-    a: "Valoración inicial, toma de constantes y acceso venoso si procede.",
-    b: "Reevaluación periódica y registro de cambios clínicos.",
-    c: "Comprobar dosis, presentaciones y protocolos vigentes.",
-    d: "Deterioro hemodinámico, respiratorio o neurológico."
+    t: "No reconocido por las reglas locales",
+    a: "Esta página no es una IA: solo reconoce los cuadros programados y el texto no encaja en ninguno. No te invento una evaluación." +
+       (signos.length ? "\nSignos que sí he detectado: " + signos.join(", ") + "." : ""),
+    b: "Prueba con signos concretos (ej: agitación + pupilas mióticas, disnea + sibilancias, hemiparesia + afasia) o usa los botones de caso rápido.",
+    c: "Si es un caso real y no encaja, trátalo con tu juicio clínico y protocolo local, y pregúntamelo a mí en el chat con los datos clave.",
+    d: "Texto introducido: " + escaparHtml(original)
   });
 }
 
@@ -374,7 +541,6 @@ function filtrarFarma() {
   });
 }
 
-mostrarCaso("torax");
 </script>
 </body>
 </html>
