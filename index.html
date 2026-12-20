@@ -213,53 +213,54 @@
       <input type="number" id="ped-kg" placeholder="Peso en kg (ej: 14 o 75)" step="0.5" oninput="calcDosis()" style="width:200px">
       <input type="text" id="ped-buscar" placeholder="Filtrar fármaco..." oninput="filtrarFarma()" style="flex:1;min-width:160px">
     </div>
+    <div class="muted">Pon el peso arriba y, en la tarjeta del fármaco, la concentración de la presentación que tienes en la mano (fórmula magistral, jarabe, ampolla): te da los mg y los ml directos.</div>
     <div id="ped-lista" class="grid-2">
       <div class="med" data-buscar="paracetamol fiebre dolor jarabe solucion">
         <div class="med-top"><strong>Paracetamol</strong><span class="badge">VO / RECT · IV con matiz</span></div>
         <div class="muted">Fiebre y dolor · Niños VO/RECT 15 mg/kg cada 6 h (o 10 mg/kg cada 4 h), máx. 60 mg/kg/día. Adultos 500 mg–1 g cada 6–8 h, máx. 4 g/día.</div>
-        <div>VO/RECT según peso (15 mg/kg, máx. 1000 mg/toma): <span class="calc" data-mult="15" data-max="1000" data-u="mg">—</span></div>
+        <div>VO/RECT según peso (15 mg/kg, máx. 1000 mg/toma): <span class="calc" data-mult="15" data-max="1000" data-u="mg">—</span> <input type="number" class="conc-inp" placeholder="mg/ml" step="any" min="0" oninput="calcDosis()" style="width:90px;padding:4px 8px"></div>
         <div class="muted">IV: &gt;10 kg, 15 mg/kg; ≤10 kg, 7,5 mg/kg (no uses esta calculadora). Intervalo mínimo 4 h entre tomas.</div>
       </div>
 
       <div class="med" data-buscar="ibuprofeno fiebre dolor inflamacion jarabe suspension">
         <div class="med-top"><strong>Ibuprofeno</strong><span class="badge">VO</span></div>
         <div class="muted">Fiebre y dolor · Niños (desde 3–6 meses según presentación) 5–10 mg/kg cada 6–8 h, máx. 30 mg/kg/día.</div>
-        <div>Techo según peso (10 mg/kg, máx. 400 mg/toma): <span class="calc" data-mult="10" data-max="400" data-u="mg">—</span></div>
+        <div>Techo según peso (10 mg/kg, máx. 400 mg/toma): <span class="calc" data-mult="10" data-max="400" data-u="mg">—</span> <input type="number" class="conc-inp" placeholder="mg/ml" step="any" min="0" oninput="calcDosis()" style="width:90px;padding:4px 8px"></div>
         <div class="muted">La calculadora da el techo del rango, no la dosis única. Adultos 400–600 mg cada 6–8 h según pauta; máx. en ficha 2.400 mg/día.</div>
       </div>
 
       <div class="med" data-buscar="dexametasona crup laringitis">
         <div class="med-top"><strong>Dexametasona</strong><span class="badge">VO · crup</span></div>
         <div class="muted">Crup en niños, VO: 0,15–0,6 mg/kg en dosis única según ficha de algunas presentaciones.</div>
-        <div>Techo según peso (0,6 mg/kg, tope 12 mg de protocolo): <span class="calc" data-mult="0.6" data-max="12" data-u="mg">—</span></div>
-        <div class="muted">Presentaciones orales en CIMA: comprimidos. IM/IV en crup es uso de protocolo fuera de ficha.</div>
+        <div>Techo según peso (0,6 mg/kg, tope 12 mg de protocolo): <span class="calc" data-mult="0.6" data-max="12" data-u="mg">—</span> <input type="number" class="conc-inp" placeholder="mg/ml" step="any" min="0" oninput="calcDosis()" style="width:90px;padding:4px 8px"></div>
+        <div class="muted">Presentaciones orales en CIMA: comprimidos; con fórmula magistral, escribe en su tarjeta la concentración (ej: 1 mg/ml) y te da los ml directos. IM/IV en crup es uso de protocolo fuera de ficha.</div>
       </div>
 
       <div class="med" data-buscar="prednisolona asma broncoespasmo solucion">
         <div class="med-top"><strong>Prednisolona</strong><span class="badge">VO · mg/kg/día</span></div>
         <div class="muted">Crisis asmática · Niños 1–2 mg/kg/DÍA (no por toma), máx. 40 mg/día. Adultos y adolescentes 40–50 mg/día.</div>
-        <div>Dosis diaria orientativa (1 mg/kg/día, máx. 40 mg/día): <span class="calc" data-mult="1" data-max="40" data-u="mg/día">—</span></div>
+        <div>Dosis diaria orientativa (1 mg/kg/día, máx. 40 mg/día): <span class="calc" data-mult="1" data-max="40" data-u="mg/día">—</span> <input type="number" class="conc-inp" placeholder="mg/ml" step="any" min="0" oninput="calcDosis()" style="width:90px;padding:4px 8px"></div>
         <div class="muted">Ojo: el resultado es la dosis de todo el día, no de cada toma. Reparto y duración según ficha/protocolo.</div>
       </div>
 
       <div class="med" data-buscar="ondansetron vomitos nauseas gea">
         <div class="med-top"><strong>Ondansetrón</strong><span class="badge">GEA fuera de ficha</span></div>
         <div class="muted">En CIMA, 0,15 mg/kg IV máx. 8 mg es solo quimioterapia pediátrica ≥6 meses. GEA y VO a mg/kg: fuera de ficha, solo según protocolo local.</div>
-        <div>Referencia (0,15 mg/kg, máx. 8 mg): <span class="calc" data-mult="0.15" data-max="8" data-u="mg">—</span></div>
+        <div>Referencia (0,15 mg/kg, máx. 8 mg): <span class="calc" data-mult="0.15" data-max="8" data-u="mg">—</span> <input type="number" class="conc-inp" placeholder="mg/ml" step="any" min="0" oninput="calcDosis()" style="width:90px;padding:4px 8px"></div>
         <div class="muted">Postoperatorio en niños según ficha: 0,1 mg/kg IV, máx. 4 mg. Adultos: dosis fija, no por peso.</div>
       </div>
 
       <div class="med" data-buscar="salbutamol asma broncoespasmo inhalador camara nebulizado">
         <div class="med-top"><strong>Salbutamol</strong><span class="badge">NEB · fórmula de protocolo</span></div>
         <div class="muted">Crisis asmática · La fórmula mg/kg es de protocolo; en CIMA la dosis nebulizada es fija: niños &lt;12 años habitual 2,5 mg; adultos 2,5–5 mg.</div>
-        <div>Nebulizado orientativo (0,15 mg/kg, mín. 1,25, máx. 5 mg): <span class="calc" data-mult="0.15" data-min="1.25" data-max="5" data-u="mg">—</span></div>
+        <div>Nebulizado orientativo (0,15 mg/kg, mín. 1,25, máx. 5 mg): <span class="calc" data-mult="0.15" data-min="1.25" data-max="5" data-u="mg">—</span> <input type="number" class="conc-inp" placeholder="mg/ml" step="any" min="0" oninput="calcDosis()" style="width:90px;padding:4px 8px"></div>
         <div class="muted">Solo nebulizado, no inhalador con cámara. Repetición en crisis según protocolo de urgencias.</div>
       </div>
 
       <div class="med" data-buscar="adrenalina epinefrina anafilaxia alergia">
         <div class="med-top"><strong>Adrenalina</strong><span class="badge">IM</span></div>
         <div class="muted">Anafilaxia · Ampolla IM: niños 0,01 mg/kg, máx. 0,5 mg; adultos 0,3–0,5 mg. Exacto según CIMA.</div>
-        <div>Según peso (0,01 mg/kg, máx. 0,5 mg): <span class="calc" data-mult="0.01" data-max="0.5" data-u="mg">—</span></div>
+        <div>Según peso (0,01 mg/kg, máx. 0,5 mg): <span class="calc" data-mult="0.01" data-max="0.5" data-u="mg">—</span> <input type="number" class="conc-inp" placeholder="mg/ml" step="any" min="0" oninput="calcDosis()" style="width:90px;padding:4px 8px"></div>
         <div class="muted">Autoinyector: dosis fija por peso, no calculada (niños 0,15/0,3 mg; adultos &lt;60 kg 0,3 mg, &gt;60 kg 0,3–0,5 mg). Repetición según presentación/protocolo.</div>
       </div>
 
@@ -1038,9 +1039,17 @@ function evalEcg() {
   `;
 }
 
+function formatearNumero(v) {
+  const s = Number.isInteger(v) ? String(v) : v.toFixed(2).replace(/\.?0+$/, "");
+  return s.replace(".", ",");
+}
+
 function calcDosis() {
   const kg = parseFloat(document.getElementById("ped-kg").value);
   document.querySelectorAll(".calc").forEach(el => {
+    const tarjeta = el.closest ? el.closest(".med") : null;
+    const concEl = tarjeta ? tarjeta.querySelector(".conc-inp") : null;
+    const conc = concEl ? parseFloat(String(concEl.value).replace(",", ".")) : NaN;
     const u = el.getAttribute("data-u") || "";
     if (!kg || kg <= 0) {
       el.textContent = "—";
@@ -1052,8 +1061,13 @@ function calcDosis() {
     let val = kg * mult;
     if (min !== null && val < min) val = min;
     if (max !== null && val > max) val = max;
-    const num = Number.isInteger(val) ? val : val.toFixed(2).replace(/\.?0+$/, "");
-    el.textContent = `${num} ${u}`.trim();
+    let texto = formatearNumero(val) + " " + u;
+    if (conc && conc > 0) {
+      const ml = val / conc;
+      const unidadMl = u.includes("/día") ? "ml/día" : "ml";
+      texto += " = " + formatearNumero(ml) + " " + unidadMl;
+    }
+    el.textContent = texto.trim();
   });
 }
 
