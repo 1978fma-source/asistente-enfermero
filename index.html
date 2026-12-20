@@ -233,21 +233,21 @@
       <div class="med" data-farmaco="ibuprofeno" data-buscar="ibuprofeno fiebre dolor inflamacion jarabe suspension">
         <div class="med-top"><strong>Ibuprofeno</strong><span class="badge">VO</span></div>
         <div class="muted">Fiebre y dolor · Niños (desde 3–6 meses según presentación) 5–10 mg/kg cada 6–8 h, máx. 30 mg/kg/día.</div>
-        <div>Techo según peso (10 mg/kg, máx. 400 mg/toma): <span class="calc" data-mult="10" data-max="400" data-u="mg">—</span> <input type="number" class="conc-inp" placeholder="mg/ml" step="any" min="0" oninput="calcDosis()" style="width:90px;padding:4px 8px"></div>
-        <div class="muted">La calculadora da el techo del rango, no la dosis única. Adultos 400–600 mg cada 6–8 h según pauta; máx. en ficha 2.400 mg/día.</div>
+        <div>Rango según peso (5–10 mg/kg, máx. 400 mg/toma): <span class="calc" data-mult-min="5" data-mult="10" data-max="400" data-u="mg">—</span> <input type="number" class="conc-inp" placeholder="mg/ml" step="any" min="0" oninput="calcDosis()" style="width:90px;padding:4px 8px"></div>
+        <div class="muted">La calculadora da el rango completo; la dosis dentro de él la marca la pauta. Adultos 400–600 mg cada 6–8 h según pauta; máx. en ficha 2.400 mg/día.</div>
       </div>
 
       <div class="med" data-farmaco="dexametasona" data-buscar="dexametasona crup laringitis">
         <div class="med-top"><strong>Dexametasona</strong><span class="badge">VO · crup</span></div>
-        <div class="muted">Crup en niños, VO: 0,15–0,6 mg/kg en dosis única según ficha de algunas presentaciones.</div>
-        <div>Techo según peso (0,6 mg/kg, tope 12 mg de protocolo): <span class="calc" data-mult="0.6" data-max="12" data-u="mg">—</span> <input type="number" class="conc-inp" placeholder="mg/ml" step="any" min="0" oninput="calcDosis()" style="width:90px;padding:4px 8px"></div>
+        <div class="muted">Crup en niños, dosis única según gravedad: leve 0,15–0,3 mg/kg; moderada/grave 0,6 mg/kg. Máx. 10 mg en protocolo SEUP 2024 (otras guías, 16 mg): manda tu protocolo/pauta.</div>
+        <div>Rango según peso (0,15–0,6 mg/kg, tope 10 mg): <span class="calc" data-mult-min="0.15" data-mult="0.6" data-max="10" data-u="mg">—</span> <input type="number" class="conc-inp" placeholder="mg/ml" step="any" min="0" oninput="calcDosis()" style="width:90px;padding:4px 8px"></div>
         <div class="muted">Presentaciones orales en CIMA: comprimidos; con fórmula magistral, escribe en su tarjeta la concentración (ej: 1 mg/ml) y te da los ml directos. IM/IV en crup es uso de protocolo fuera de ficha.</div>
       </div>
 
       <div class="med" data-farmaco="prednisolona" data-buscar="prednisolona asma broncoespasmo solucion">
         <div class="med-top"><strong>Prednisolona</strong><span class="badge">VO · mg/kg/día</span></div>
         <div class="muted">Crisis asmática · Niños 1–2 mg/kg/DÍA (no por toma), máx. 40 mg/día. Adultos y adolescentes 40–50 mg/día.</div>
-        <div>Dosis diaria orientativa (1 mg/kg/día, máx. 40 mg/día): <span class="calc" data-mult="1" data-max="40" data-u="mg/día">—</span> <input type="number" class="conc-inp" placeholder="mg/ml" step="any" min="0" oninput="calcDosis()" style="width:90px;padding:4px 8px"></div>
+        <div>Rango diario (1–2 mg/kg/día, máx. 40 mg/día): <span class="calc" data-mult-min="1" data-mult="2" data-max="40" data-u="mg/día">—</span> <input type="number" class="conc-inp" placeholder="mg/ml" step="any" min="0" oninput="calcDosis()" style="width:90px;padding:4px 8px"></div>
         <div class="muted">Ojo: el resultado es la dosis de todo el día, no de cada toma. Reparto y duración según ficha/protocolo.</div>
       </div>
 
@@ -1064,16 +1064,24 @@ function calcDosis() {
       return;
     }
     const mult = parseFloat(el.getAttribute("data-mult"));
+    const multMin = el.getAttribute("data-mult-min") ? parseFloat(el.getAttribute("data-mult-min")) : null;
     const min = el.getAttribute("data-min") ? parseFloat(el.getAttribute("data-min")) : null;
     const max = el.getAttribute("data-max") ? parseFloat(el.getAttribute("data-max")) : null;
-    let val = kg * mult;
-    if (min !== null && val < min) val = min;
-    if (max !== null && val > max) val = max;
-    let texto = formatearNumero(val) + " " + u;
+    const ajustar = (v) => {
+      if (min !== null && v < min) v = min;
+      if (max !== null && v > max) v = max;
+      return v;
+    };
+    const val = ajustar(kg * mult);
+    const valMin = multMin !== null ? ajustar(kg * multMin) : null;
+    let texto = (valMin !== null && valMin !== val
+      ? formatearNumero(valMin) + "–" + formatearNumero(val)
+      : formatearNumero(val)) + " " + u;
     if (conc && conc > 0) {
-      const ml = val / conc;
       const unidadMl = u.includes("/día") ? "ml/día" : "ml";
-      texto += " = " + formatearNumero(ml) + " " + unidadMl;
+      texto += " = " + (valMin !== null && valMin !== val
+        ? formatearNumero(valMin / conc) + "–" + formatearNumero(val / conc)
+        : formatearNumero(val / conc)) + " " + unidadMl;
     }
     el.textContent = texto.trim();
   });
