@@ -1170,11 +1170,13 @@ function interpretarComandoVademecum(original) {
       }
     }
   }
+  const pauta = txt.match(/(\d+(?:[.,]\d+)?)\s*(?:mg|miligramos?)\s*(?:\/|por)?\s*(?:kg|kilos?)\b/);
   return {
     farmaco: farmaco,
     kg: peso ? parseFloat(peso[1].replace(",", ".")) : null,
     conc: concValor,
-    presentacion: presentacion
+    presentacion: presentacion,
+    mgKg: pauta ? parseFloat(pauta[1].replace(",", ".")) : null
   };
 }
 
@@ -1185,7 +1187,7 @@ function ejecutarComandoVademecum() {
     box.innerHTML = '<div class="sec-t">Di o escribe el comando</div><div class="sec-b">Ej: «niño de doce kilos, dexametasona un miligramo mililitro».</div>';
     return;
   }
-  const { farmaco, kg, conc, presentacion } = interpretarComandoVademecum(comando);
+  const { farmaco, kg, conc, presentacion, mgKg } = interpretarComandoVademecum(comando);
   if (!farmaco) {
     box.innerHTML = '<div class="sec-t">No he reconocido el fármaco</div><div class="sec-b">He entendido: «' +
       escaparHtml(comando) + '». Di el nombre del fármaco, el peso en kilos y la concentración en mg/ml.</div>';
@@ -1201,7 +1203,15 @@ function ejecutarComandoVademecum() {
   calcDosis();
   const calc = tarjeta.querySelector(".calc");
   const nombre = farmaco.charAt(0).toUpperCase() + farmaco.slice(1);
-  if (calc) {
+  if (mgKg && kg) {
+    const dosisMg = kg * mgKg;
+    box.innerHTML = '<div class="sec-t">' + nombre + " · " + formatearNumero(kg) + " kg · pauta que has dicho: " +
+      formatearNumero(mgKg) + ' mg/kg</div>' +
+      '<div class="sec-b" style="font-size:20px;font-weight:700">' + formatearNumero(dosisMg) + " mg" +
+      (conc ? " = " + formatearNumero(dosisMg / conc) + " ml" : "") + '</div>' +
+      (presentacion ? '<div class="sec-b">Con tu presentación habitual: ' + escaparHtml(presentacion) + '. Si tu bote es otro, dime la concentración.</div>' : "") +
+      '<div class="sec-b">Calculado con la pauta que has dicho, no con la habitual de la tarjeta.</div>';
+  } else if (calc) {
     box.innerHTML = '<div class="sec-t">' + nombre + (kg ? " · " + formatearNumero(kg) + " kg" : "") +
       (conc ? " · " + formatearNumero(conc) + " mg/ml" : "") + '</div>' +
       '<div class="sec-b" style="font-size:20px;font-weight:700">' + escaparHtml(calc.textContent) + '</div>' +
