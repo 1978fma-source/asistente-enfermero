@@ -115,6 +115,7 @@
       <div class="sub">Fernando · Consulta local por reglas · No es una IA</div>
     </div>
     <div class="row">
+      <button class="btn" onclick="toggleBox('redaccion-box')">Redactar</button>
       <button class="btn" onclick="toggleBox('ecg-box')">ECG</button>
       <button class="btn" onclick="toggleBox('vade-box')">Vademécum</button>
       <button class="btn" onclick="limpiarSalida()">Limpiar</button>
@@ -140,6 +141,23 @@
     </div>
     <div class="muted">Para un caso que no encaje en las reglas: escríbelo arriba y pulsa «Enviar caso a Fer». Sin nombre ni datos que identifiquen al paciente.</div>
     <div id="salida-box" class="grid-2"></div>
+  </section>
+
+  <section id="redaccion-box" class="card">
+    <div class="med-top">
+      <strong>Redactar para historia</strong>
+      <button class="btn" onclick="toggleBox('redaccion-box')">Cerrar</button>
+    </div>
+    <div class="muted">Describe el caso o la herida con tus palabras y te lo devuelve escrito con terminología técnica de enfermería, listo para copiar. Sin nombre ni datos que identifiquen al paciente. Solo incluye lo que escribas: lo que falte lo marca como pendiente, no lo inventa.</div>
+    <div class="row">
+      <textarea id="redaccion-inp" placeholder="Ej: úlcera en el talón derecho de 3 por 2 cm, bordes irregulares, tejido amarillo, supura pus y huele mal, rojo alrededor, duele mucho, lleva 2 semanas..."></textarea>
+    </div>
+    <div class="row">
+      <button class="btn btn-pri" onclick="mostrarRedaccion('herida')">Redactar herida</button>
+      <button class="btn" onclick="mostrarRedaccion('general')">Redactar caso general</button>
+      <button class="btn" onclick="copiarRedaccion()">Copiar texto</button>
+    </div>
+    <div id="redaccion-salida" class="sec"><div class="sec-t">Texto para historia</div><div class="sec-b">Escribe la descripción y pulsa «Redactar herida» o «Redactar caso general».</div></div>
   </section>
 
   <section id="ecg-box" class="card hidden">
@@ -738,6 +756,263 @@ async function enviarCasoAFer() {
     box.innerHTML = '<div class="sec s2"><div class="sec-t">Caso copiado</div><div class="sec-b">Pégalo en WhatsApp o en el chat con Fer y te respondo con la orientación y las pautas.</div></div>';
   } catch (e) {
     box.innerHTML = '<div class="sec s4"><div class="sec-t">No se pudo compartir ni copiar</div><div class="sec-b">Selecciona el texto del caso, cópialo a mano y pégalo en el chat con Fer.</div></div>';
+  }
+}
+
+// Redactor local para historia: diccionario clínico por reglas, sin IA externa.
+// Solo transforma lo que Fernando escribe; lo que falta queda como pendiente.
+let ultimoTextoRedactado = "";
+
+function detectarEtiquetas(txt, pares) {
+  const salida = [];
+  for (const [etiqueta, claves] of pares) {
+    if (claves.some(k => tieneClave(txt, k)) && !salida.includes(etiqueta)) salida.push(etiqueta);
+  }
+  return salida;
+}
+
+function unirLista(arr) {
+  if (arr.length <= 1) return arr.join("");
+  return arr.slice(0, -1).join(", ") + " y " + arr[arr.length - 1];
+}
+
+function redactarHerida(original) {
+  const txt = normalizar(original);
+  const tipos = detectarEtiquetas(txt, [
+    ["úlcera por presión", ["ulcera por presion", "escara por presion", "upp"]],
+    ["úlcera venosa", ["ulcera venosa", "varicosa"]],
+    ["úlcera arterial", ["ulcera arterial"]],
+    ["úlcera de pie diabético", ["pie diabetico", "ulcera diabetica"]],
+    ["herida quirúrgica", ["herida quirurgica", "incision quirurgica", "sutura", "grapas"]],
+    ["quemadura", ["quemadura", "quemado", "quemada"]],
+    ["laceración", ["laceracion", "corte", "cuchillo"]],
+    ["erosión", ["erosion", "rozadura", "abrasion"]],
+    ["úlcera", ["ulcera"]],
+    ["herida crónica", ["herida cronica"]],
+    ["herida", ["herida"]]
+  ]);
+  const tipo = tipos[0] || null;
+
+  const lugares = ["sacro", "talón", "maléolo interno", "maléolo externo", "maléolo", "pierna",
+    "pie", "dedo", "mano", "antebrazo", "brazo", "codo", "rodilla", "muslo", "glúteo",
+    "espalda", "abdomen", "tórax", "cabeza", "cara", "cuello", "trocánter", "isquion", "occipital"];
+  let localizacion = null;
+  for (const lugar of lugares) {
+    if (tieneClave(txt, normalizar(lugar))) { localizacion = lugar; break; }
+  }
+  if (localizacion) {
+    if (tieneClave(txt, "izquierd")) localizacion += " izquierdo";
+    else if (tieneClave(txt, "derech")) localizacion += " derecho";
+  }
+
+  let tamano = null;
+  const tam2 = txt.match(/(\d+(?:[.,]\d+)?)\s*(?:x|por)\s*(\d+(?:[.,]\d+)?)\s*cm/);
+  const tam1 = txt.match(/(\d+(?:[.,]\d+)?)\s*cm/);
+  if (tam2) tamano = tam2[1].replace(".", ",") + " × " + tam2[2].replace(".", ",") + " cm";
+  else if (tam1) tamano = tam1[1].replace(".", ",") + " cm";
+
+  const bordes = detectarEtiquetas(txt, [
+    ["bordes regulares", ["bordes regulares", "borde regular"]],
+    ["bordes irregulares", ["bordes irregulares", "borde irregular", "bordes desiguales"]],
+    ["bordes macerados", ["macerado", "macerada", "maceracion"]],
+    ["bordes despegados", ["despegado", "despegada", "socavado", "socavada", "tunelizado"]],
+    ["bordes eritematosos", ["bordes rojos", "borde rojo"]]
+  ]);
+
+  const lecho = detectarEtiquetas(txt, [
+    ["tejido de granulación", ["granulacion", "rojo vivo", "carne viva", "tejido rojo"]],
+    ["tejido esfacelado", ["esfacelo", "esfacelos", "tejido amarillo", "amarillo", "amarillento"]],
+    ["fibrina", ["fibrina"]],
+    ["tejido necrótico", ["necrotico", "necrosis", "tejido negro", "negro", "escara"]],
+    ["lecho sangrante", ["lecho sangrante", "sangra al tocar", "sangra con la cura"]]
+  ]);
+
+  let exudado = null;
+  if (tieneClave(txt, "sin exudado") || tieneClave(txt, "no supura") || tieneClave(txt, "seca") && tieneClave(txt, "herida")) {
+    exudado = "sin exudado";
+  } else {
+    const cantidad = detectarEtiquetas(txt, [
+      ["abundante", ["exudado abundante", "supura mucho", "supura bastante", "mucho exudado", "empapa"]],
+      ["moderado", ["exudado moderado", "supura algo", "supura"]],
+      ["escaso", ["exudado escaso", "supura poco", "poco exudado"]]
+    ])[0];
+    const aspecto = detectarEtiquetas(txt, [
+      ["purulento", ["pus", "purulento", "purulenta"]],
+      ["serohemático", ["serohematico", "serohematica"]],
+      ["hemático", ["hematico", "sangre", "sangra"]],
+      ["seroso", ["seroso", "serosa", "liquido claro", "agua clara"]]
+    ])[0];
+    if (cantidad || aspecto) exudado = "exudado" + (cantidad ? " " + cantidad : "") + (aspecto ? " de aspecto " + aspecto : "");
+  }
+  let olor = null;
+  if (tieneClave(txt, "sin olor") || tieneClave(txt, "no huele") || tieneClave(txt, "sin mal olor")) olor = "sin mal olor";
+  else if (tieneClave(txt, "huele mal") || tieneClave(txt, "mal olor") || tieneClave(txt, "fetido") || tieneClave(txt, "olor fuerte")) olor = "con mal olor";
+
+  const infeccion = detectarEtiquetas(txt, [
+    ["eritema perilesional", ["enrojecimiento", "rojo alrededor", "roja alrededor", "eritema", "esta rojo", "esta roja"]],
+    ["aumento de temperatura local", ["calor local", "esta caliente", "caliente al tacto"]],
+    ["edema perilesional", ["hinchado", "hinchada", "edema", "inflamado", "inflamada"]],
+    ["dolor local", ["duele", "dolor"]],
+    ["exudado purulento", ["pus", "purulento"]],
+    ["fiebre", ["fiebre", "febril"]]
+  ]);
+  const sinInfeccion = [];
+  if (tieneClave(txt, "sin enrojecimiento") || tieneClave(txt, "no esta rojo")) sinInfeccion.push("sin eritema perilesional");
+  if (tieneClave(txt, "sin calor")) sinInfeccion.push("sin aumento de temperatura local");
+  if (tieneClave(txt, "sin pus")) sinInfeccion.push("sin exudado purulento");
+
+  let dolor = null;
+  const eva = txt.match(/\beva\s*(?:de\s*)?(\d{1,2})/) || txt.match(/dolor\s*(?:de\s*)?(\d{1,2})\s*\/\s*10/);
+  if (tieneClave(txt, "sin dolor") || tieneClave(txt, "no duele")) dolor = "sin dolor";
+  else if (eva) dolor = "dolor EVA " + eva[1] + "/10";
+  else {
+    const intensidad = detectarEtiquetas(txt, [
+      ["dolor intenso", ["duele mucho", "dolor intenso", "dolor fuerte", "mucho dolor"]],
+      ["dolor moderado", ["dolor moderado", "duele bastante"]],
+      ["dolor leve", ["dolor leve", "duele poco", "poco dolor"]],
+      ["dolor", ["duele", "dolor"]]
+    ])[0];
+    if (intensidad) dolor = intensidad;
+  }
+
+  let evolucion = null;
+  const tiempo = txt.match(/(?:desde hace|lleva|hace)\s+(\d+)\s+(dias|semanas|meses)/);
+  const curso = detectarEtiquetas(txt, [
+    ["en mejoría", ["mejorando", "va mejor", "esta mejor"]],
+    ["sin mejoría", ["no mejora", "sin mejoria", "igual que", "sigue igual"]],
+    ["en empeoramiento", ["empeorando", "va peor", "esta peor", "cada vez mas grande", "se ha hecho mas grande"]]
+  ])[0];
+  if (tiempo || curso) {
+    evolucion = "evolución" + (tiempo ? " de " + tiempo[1] + " " + tiempo[2].replace("dias", "días") : "") +
+      (curso ? ", " + curso : "");
+  }
+
+  const frases = [];
+  frases.push("Herida: " + (tipo || "herida") +
+    (localizacion ? " en " + localizacion : "") +
+    (tamano ? ", de " + tamano : "") + ".");
+  if (bordes.length) frases.push(unirLista(bordes).replace(/^./, c => c.toUpperCase()) + ".");
+  if (lecho.length) frases.push("Lecho con " + unirLista(lecho) + ".");
+  if (exudado || olor) frases.push(([exudado, olor].filter(Boolean).join(", ")).replace(/^./, c => c.toUpperCase()) + ".");
+  const signos = [...infeccion.filter(s => !(s === "dolor local" && dolor)), ...sinInfeccion];
+  if (signos.length) frases.push("Piel perilesional y signos asociados: " + unirLista(signos) + ".");
+  if (dolor) frases.push(dolor.replace(/^./, c => c.toUpperCase()) + ".");
+  if (evolucion) frases.push(evolucion.replace(/^./, c => c.toUpperCase()) + ".");
+
+  const pendientes = [];
+  if (!tipo) pendientes.push("tipo de herida");
+  if (!localizacion) pendientes.push("localización");
+  if (!tamano) pendientes.push("tamaño");
+  if (!bordes.length) pendientes.push("bordes");
+  if (!lecho.length) pendientes.push("lecho");
+  if (!exudado) pendientes.push("exudado");
+  if (!signos.length) pendientes.push("signos de infección");
+  if (!dolor) pendientes.push("dolor");
+  if (!evolucion) pendientes.push("evolución");
+  if (pendientes.length) frases.push("Pendiente de completar: " + pendientes.join(", ") + ".");
+  return frases.join(" ");
+}
+
+function extraerConstantes(txt) {
+  const partes = [];
+  const ta = txt.match(/(?:ta|tension|pa)\s*[:=]?\s*(\d{2,3})\s*\/\s*(\d{2,3})/) || txt.match(/\b(\d{3})\s*\/\s*(\d{2,3})\b/);
+  if (ta) partes.push("TA " + ta[1] + "/" + ta[2] + " mmHg");
+  const fc = txt.match(/(?:fc|frecuencia cardiaca|pulso)\s*[:=]?\s*(\d{2,3})/);
+  if (fc) partes.push("FC " + fc[1] + " lpm");
+  const fr = txt.match(/(?:fr|frecuencia respiratoria)\s*[:=]?\s*(\d{1,2})/);
+  if (fr) partes.push("FR " + fr[1] + " rpm");
+  const sat = txt.match(/(?:sato2|spo2|saturacion|sat)\s*[:=]?\s*(\d{2,3})/);
+  if (sat) partes.push("SatO2 " + sat[1] + "%");
+  const temp = txt.match(/(?:temperatura|temp)\s*(?:de\s*)?[:=]?\s*(\d{2}(?:[.,]\d)?)/);
+  if (temp) partes.push("Tª " + temp[1].replace(".", ",") + " °C");
+  if (tieneClave(txt, "glucemia hi") || tieneClave(txt, "glucometro hi") || tieneClave(txt, "marca hi")) {
+    partes.push("glucemia capilar HI (fuera de rango alto del glucómetro)");
+  } else {
+    const glu = txt.match(/(?:glucemia|glucosa|azucar|gluc)\s*(?:de\s*)?[:=]?\s*(\d{2,3})/);
+    if (glu) partes.push("glucemia capilar " + glu[1] + " mg/dl");
+  }
+  return partes;
+}
+
+function redactarCasoGeneral(original) {
+  const txt = normalizar(original);
+  const primeraFrase = original.trim().split(/[.;\n]/)[0].trim();
+  const primeraClausula = primeraFrase.split(",")[0].trim();
+  const motivo = primeraClausula.length >= 15 && primeraClausula.length <= 90
+    ? primeraClausula
+    : (primeraFrase.length > 140 ? primeraFrase.slice(0, 140).trim() + "…" : primeraFrase);
+  const constantes = extraerConstantes(txt);
+  const hallazgos = detectarEtiquetas(txt, [
+    ["agitación psicomotriz", ["agitado", "agitada", "agitacion", "inquieto", "inquieta"]],
+    ["habla incomprensible", ["balbucea", "balbuceo", "habla incomprensible", "no se le entiende", "incoherente"]],
+    ["hiperventilación", ["hiperventilando", "hiperventilacion", "kussmaul"]],
+    ["disnea", ["disnea", "falta de aire", "ahogo"]],
+    ["dolor torácico", ["dolor toracico", "dolor en el pecho", "opresion toracica"]],
+    ["diaforesis", ["sudoroso", "sudorosa", "sudoracion", "diaforesis"]],
+    ["palidez cutánea", ["palido", "palida", "palidez"]],
+    ["eritema", ["enrojecimiento", "esta rojo", "esta roja", "eritema"]],
+    ["edema", ["hinchado", "hinchada", "edema"]],
+    ["fiebre", ["fiebre", "febril"]],
+    ["vómitos", ["vomitos", "vomita", "vomitando"]],
+    ["mareo", ["mareado", "mareada", "mareo"]],
+    ["alteración del nivel de conciencia", ["confuso", "confusa", "somnolencia", "obnubilado", "obnubilada"]],
+    ["miosis", ["miosis", "pupilas pequenas", "mioticas"]],
+    ["midriasis", ["midriasis", "pupilas dilatadas"]],
+    ["temblor", ["temblor", "temblores"]],
+    ["cefalea", ["cefalea", "dolor de cabeza"]],
+    ["dolor abdominal", ["dolor abdominal", "dolor de barriga", "dolor de tripa"]]
+  ]);
+  const actuacion = detectarEtiquetas(txt, [
+    ["toma de constantes", ["constantes"]],
+    ["glucemia capilar", ["glucemia", "glucometro"]],
+    ["ECG de 12 derivaciones", ["ecg", "electrocardiograma", "electro"]],
+    ["canalización de vía venosa periférica", ["via venosa", "puse una via", "canalice", "via periferica"]],
+    ["oxigenoterapia", ["oxigeno", "oxigenoterapia", "gafas nasales"]],
+    ["fluidoterapia con suero salino según pauta", ["salino", "suero", "fluidoterapia"]],
+    ["cura local", ["cura", "curado", "curada"]],
+    ["vendaje", ["vendaje", "vendado", "vendada"]],
+    ["monitorización", ["monitorizacion", "monitorizado", "monitorizada"]],
+    ["aviso a facultativo", ["avise al medico", "aviso al medico", "avise a la medica", "llame al medico"]],
+    ["traslado hospitalario", ["traslado", "trasladado", "trasladada", "ambulancia"]]
+  ]);
+
+  const frases = [];
+  if (motivo) frases.push("Motivo de consulta: " + motivo.replace(/\.$/, "") + ".");
+  if (constantes.length) frases.push("Constantes: " + constantes.join(", ") + ".");
+  if (hallazgos.length) frases.push("Hallazgos: " + unirLista(hallazgos) + ".");
+  if (actuacion.length) frases.push("Actuación: " + unirLista(actuacion) + ".");
+  const pendientes = [];
+  if (!constantes.length) pendientes.push("constantes");
+  if (!hallazgos.length) pendientes.push("hallazgos");
+  if (!actuacion.length) pendientes.push("actuación realizada");
+  if (pendientes.length) frases.push("Pendiente de completar: " + pendientes.join(", ") + ".");
+  return frases.join(" ");
+}
+
+function mostrarRedaccion(tipo) {
+  const original = document.getElementById("redaccion-inp").value.trim();
+  const box = document.getElementById("redaccion-salida");
+  if (!original) {
+    box.innerHTML = '<div class="sec-t">Escribe primero la descripción</div><div class="sec-b">Con tus palabras, tal cual lo ves. La app lo pasa a terminología técnica y marca lo que falte.</div>';
+    return;
+  }
+  ultimoTextoRedactado = tipo === "herida" ? redactarHerida(original) : redactarCasoGeneral(original);
+  box.innerHTML = '<div class="sec-t">Texto para historia · revísalo antes de pegarlo</div><div class="sec-b">' +
+    escaparHtml(ultimoTextoRedactado) + '</div>';
+}
+
+async function copiarRedaccion() {
+  const box = document.getElementById("redaccion-salida");
+  if (!ultimoTextoRedactado) {
+    box.innerHTML = '<div class="sec-t">Nada que copiar todavía</div><div class="sec-b">Redacta primero la herida o el caso general.</div>';
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(ultimoTextoRedactado);
+    box.innerHTML = '<div class="sec-t">Copiado ✓</div><div class="sec-b">' + escaparHtml(ultimoTextoRedactado) + '</div>';
+  } catch (e) {
+    box.innerHTML = '<div class="sec-t">No se pudo copiar automáticamente</div><div class="sec-b">Mantén pulsado el texto para copiarlo a mano: ' +
+      escaparHtml(ultimoTextoRedactado) + '</div>';
   }
 }
 
