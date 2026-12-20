@@ -136,7 +136,9 @@
     <div class="row">
       <textarea id="consulta-inp" placeholder="Escribe signos o motivo (ej: agitación, hipertensión, pupilas mióticas, glucemia normal)..."></textarea>
       <button class="btn btn-pri" onclick="enviarConsulta()">Consultar</button>
+      <button class="btn" onclick="enviarCasoAFer()">Enviar caso a Fer</button>
     </div>
+    <div class="muted">Para un caso que no encaje en las reglas: escríbelo arriba y pulsa «Enviar caso a Fer». Sin nombre ni datos que identifiquen al paciente.</div>
     <div id="salida-box" class="grid-2"></div>
   </section>
 
@@ -298,6 +300,13 @@ const CASOS = {
     b: "Vigilar vía aérea, saturación y perfusión; acceso venoso si hay compromiso sistémico.",
     c: "Adrenalina intramuscular según dosis/protocolo y medidas de soporte indicadas.",
     d: "Estridor, broncoespasmo severo, hipotensión o vigilancia de posible reacción bifásica."
+  },
+  hiperglucemia: {
+    t: "Hiperglucemia",
+    a: "Confirmar cifra y buscar causa: infección, deshidratación, corticoides, omisión de insulina o debut diabético.",
+    b: "Cetonemia/cetonuria si disponible, constantes, nivel de conciencia, respiración, vómitos, dolor abdominal y estado de hidratación.",
+    c: "Hidratación e insulina solo según prescripción y protocolo local; vía venosa y monitorización si cifras altas o síntomas.",
+    d: "Vómitos, respiración rápida/profunda, aliento cetósico, deshidratación importante o deterioro de conciencia: pensar cetoacidosis o estado hiperosmolar."
   },
   agitacion_miosis: {
     t: "Agitación con miosis · cuadro discordante",
@@ -461,6 +470,194 @@ function detectarCaso(txt) {
   return null;
 }
 
+// Motor por factores: cada signo es una pieza reutilizable y las combinaciones
+// se construyen sumando piezas + notas de interacción entre pares conocidos.
+// Así, hipertensión + hipoglucemia e hipertensión + hiperglucemia comparten
+// la pieza hipertensión sin programar cada patología entera.
+const FACTORES = {
+  hipoglucemia: { nombre: "hipoglucemia", prioridad: 1,
+    claves: ["hipoglucemia", "glucemia baja", "glucosa baja", "azucar baja", "azucar bajo"],
+    comprobar: "glucemia capilar y nivel de conciencia/deglución",
+    pauta: "Corregir la hipoglucemia primero según conciencia y protocolo; recontrolar glucemia y clínica.",
+    alarma: "no recupera conciencia al normalizar la glucemia o convulsiona" },
+  hipotension: { nombre: "hipotensión", prioridad: 1,
+    claves: ["hipotension", "tension baja", "ta baja", "shock"],
+    comprobar: "TA repetida, perfusión, foco de sangrado o infección",
+    pauta: "Decúbito, vía venosa, monitorización y buscar causa (sangrado, sepsis, deshidratación, fármacos).",
+    alarma: "palidez/sudoración, alteración de conciencia o TA que no remonta" },
+  disnea: { nombre: "disnea", prioridad: 1,
+    claves: ["disnea", "falta de aire", "ahogo", "broncoespasmo", "sibilancias"],
+    comprobar: "SatO2, frecuencia respiratoria y auscultación",
+    pauta: "Incorporar, oxígeno según saturación objetivo y tratamiento según causa/protocolo.",
+    alarma: "silencio auscultatorio, cianosis, agotamiento o SatO2 que no remonta" },
+  hipoxia: { nombre: "hipoxia", prioridad: 1,
+    claves: ["hipoxia", "hipoxemia", "desatura", "saturacion baja"],
+    comprobar: "SatO2 con buena señal y frecuencia respiratoria",
+    pauta: "Oxígeno según objetivo, posición incorporada y buscar causa respiratoria o cardíaca.",
+    alarma: "SatO2 en caída o alteración de conciencia" },
+  dolor_toracico: { nombre: "dolor torácico", prioridad: 1,
+    claves: ["dolor toracico", "dolor en el pecho", "opresion toracica"],
+    comprobar: "ECG precoz y constantes completas",
+    pauta: "Reposo, monitorización, vía venosa y valoración inmediata según protocolo de dolor torácico.",
+    alarma: "inestabilidad, disnea grave, síncope o alteración del ST" },
+  convulsion: { nombre: "convulsión", prioridad: 1,
+    claves: ["convulsion", "convulsiona", "convulsiones", "crisis comicial"],
+    comprobar: "duración de la crisis, glucemia y recuperación postcrítica",
+    pauta: "Proteger, cronometrar, no introducir nada en la boca y vigilar vía aérea al ceder.",
+    alarma: "crisis >5 minutos o repetidas sin recuperar conciencia" },
+  hemorragia: { nombre: "hemorragia", prioridad: 1,
+    claves: ["hemorragia", "sangrado abundante", "hematemesis", "melena", "hemoptisis"],
+    comprobar: "origen del sangrado, constantes y anticoagulantes",
+    pauta: "Compresión si es externa, vía venosa de buen calibre y aviso médico/emergencias.",
+    alarma: "hipotensión, taquicardia o sangrado no controlado" },
+  alteracion_conciencia: { nombre: "alteración de conciencia", prioridad: 2,
+    claves: ["alteracion de conciencia", "confuso", "confusa", "somnolencia", "estupor", "coma", "obnubilado", "obnubilada"],
+    comprobar: "glucemia, pupilas, constantes y escala de conciencia",
+    pauta: "ABCDE, posición lateral si procede y buscar causa reversible (glucemia, hipoxia, tóxicos, infección).",
+    alarma: "deterioro progresivo, convulsión o compromiso de vía aérea" },
+  bradicardia: { nombre: "bradicardia", prioridad: 2,
+    claves: ["bradicardia", "pulso lento", "fc baja"],
+    comprobar: "ECG, TA y síntomas (mareo, síncope, dolor torácico)",
+    pauta: "Monitorización, vía venosa y aviso médico si sintomática o inestable.",
+    alarma: "síncope, hipotensión o dolor torácico" },
+  fiebre: { nombre: "fiebre", prioridad: 3,
+    claves: ["fiebre", "febril", "hipertermia", "temperatura alta"],
+    comprobar: "foco infeccioso, constantes completas y estado general",
+    pauta: "Antitérmico según pauta, hidratación y reevaluación; buscar foco.",
+    alarma: "hipotensión, taquipnea, rigidez de nuca, petequias o deterioro general" },
+  hipertension: { nombre: "hipertensión", prioridad: 3,
+    claves: ["hipertension", "tension alta", "tension elevada", "ta alta", "crisis hipertensiva"],
+    comprobar: "TA repetida con manguito adecuado y síntomas de órgano diana",
+    pauta: "Reposo, repetir TA y no bajarla de golpe sin síntomas de órgano diana ni indicación; tratamiento según prescripción/protocolo.",
+    alarma: "dolor torácico, disnea, déficit neurológico, cefalea intensa con vómitos o alteraciones visuales" },
+  hiperglucemia: { nombre: "hiperglucemia", prioridad: 3,
+    claves: ["hiperglucemia", "glucemia alta", "glucosa alta", "azucar alta", "azucar alto"],
+    comprobar: "cetonemia si disponible, hidratación, vómitos y conciencia",
+    pauta: "Buscar causa (infección, deshidratación, corticoides, omisión de insulina); hidratación e insulina solo según prescripción/protocolo.",
+    alarma: "vómitos, respiración rápida/profunda, deshidratación importante o deterioro de conciencia" },
+  taquicardia: { nombre: "taquicardia", prioridad: 3,
+    claves: ["taquicardia", "pulso rapido", "fc alta"],
+    comprobar: "ECG, TA, Tª, dolor, ansiedad y sangrado",
+    pauta: "Monitorización y tratar la causa (fiebre, dolor, hipovolemia, ansiedad) antes que la cifra.",
+    alarma: "dolor torácico, disnea, hipotensión o síncope" },
+  agitacion: { nombre: "agitación", prioridad: 3,
+    claves: ["agitacion", "agitado", "agitada", "ansiedad intensa", "muy nervioso", "muy nerviosa"],
+    comprobar: "glucemia, SatO2, Tª, pupilas, consumo y medicación",
+    pauta: "Seguridad, desescalada verbal y descartar causa orgánica antes que psiquiátrica.",
+    alarma: "hipertermia, rigidez/clonus, convulsión o deterioro de conciencia" },
+  cefalea: { nombre: "cefalea", prioridad: 4,
+    claves: ["cefalea", "dolor de cabeza"],
+    comprobar: "inicio y intensidad, TA, Tª, rigidez de nuca y focalidad",
+    pauta: "Analgesia según pauta y reevaluación; valorar derivación si banderas rojas.",
+    alarma: "inicio explosivo, vómitos, fiebre con rigidez, focalidad o alteración de conciencia" },
+  vomitos: { nombre: "vómitos", prioridad: 4,
+    claves: ["vomitos", "vomita", "vomitando", "nauseas"],
+    comprobar: "hidratación, glucemia, dolor abdominal y medicación",
+    pauta: "Rehidratación oral a sorbos si tolera, antiemético según prescripción/protocolo y reevaluar.",
+    alarma: "deshidratación, sangre en vómito, dolor abdominal intenso o alteración de conciencia" },
+  miosis: { nombre: "miosis", prioridad: 4,
+    claves: ["miosis", "miotica", "mioticas", "pupilas pequenas", "pupila pequena"],
+    comprobar: "frecuencia respiratoria, conciencia, secreciones y consumo/medicación",
+    pauta: "Es un signo, no un diagnóstico: cruzarlo con respiración y conciencia antes de etiquetar el cuadro.",
+    alarma: "bradipnea, somnolencia o secreciones abundantes" },
+  midriasis: { nombre: "midriasis", prioridad: 4,
+    claves: ["midriasis", "midriatica", "pupilas dilatadas", "pupilas grandes"],
+    comprobar: "piel seca o sudorosa, Tª, FC, consumo y medicación",
+    pauta: "Es un signo, no un diagnóstico: cruzarlo con piel, constantes y consumo antes de etiquetar el cuadro.",
+    alarma: "hipertermia, delirio o inestabilidad hemodinámica" },
+  sudoracion: { nombre: "sudoración", prioridad: 5,
+    claves: ["sudoracion", "sudoroso", "sudorosa", "diaforesis"],
+    comprobar: "glucemia, constantes y dolor torácico asociado",
+    pauta: "Buscar causa: hipoglucemia, dolor, fiebre, abstinencia o cuadro coronario.",
+    alarma: "dolor torácico, palidez o alteración de conciencia" },
+  temblor: { nombre: "temblor", prioridad: 5,
+    claves: ["temblor", "temblores"],
+    comprobar: "glucemia, consumo de alcohol y hora de última ingesta, medicación",
+    pauta: "Descartar hipoglucemia y abstinencia; constantes completas con Tª.",
+    alarma: "convulsión, alucinaciones, hipertermia o agitación grave" }
+};
+
+const INTERACCIONES = [
+  ["hipertension", "hipoglucemia", "La hipoglucemia manda: corrígela primero y reevalúa la TA después, porque la respuesta adrenérgica puede elevarla. No bajar la TA de golpe sin síntomas de órgano diana."],
+  ["hipertension", "hiperglucemia", "Buscar causa común: infección, deshidratación, dolor o corticoides. Valorar cetosis/cetoacidosis o estado hiperosmolar según cifra y clínica, y daño de órgano diana por la hipertensión."],
+  ["fiebre", "hiperglucemia", "La infección descompensa la glucemia: buscar foco infeccioso aunque la hiperglucemia sea lo que más llame la atención."],
+  ["fiebre", "hipotension", "Fiebre con hipotensión es sepsis hasta demostrar lo contrario: constantes completas, vía venosa y activación según protocolo local sin esperar."],
+  ["fiebre", "taquicardia", "Fiebre con taquicardia: pensar infección/sepsis y deshidratación; constantes completas y foco."],
+  ["hipotension", "taquicardia", "Hipotensión con taquicardia es patrón de shock: buscar sangrado, sepsis o deshidratación y monitorizar."],
+  ["hiperglucemia", "vomitos", "Hiperglucemia con vómitos obliga a descartar cetoacidosis: cetonemia, respiración, hidratación y conciencia."],
+  ["hiperglucemia", "alteracion_conciencia", "Hiperglucemia con alteración de conciencia: descartar cetoacidosis o estado hiperosmolar y otra causa neurológica/infecciosa."],
+  ["fiebre", "alteracion_conciencia", "Fiebre con alteración de conciencia: descartar infección del sistema nervioso y sepsis; no atribuirlo solo a la fiebre."],
+  ["fiebre", "cefalea", "Fiebre con cefalea: buscar rigidez de nuca, fotofobia, petequias y focalidad antes de darlo por cuadro viral."],
+  ["hipertension", "cefalea", "Hipertensión con cefalea: repetir TA, buscar síntomas de órgano diana y banderas rojas de la cefalea."],
+  ["hipertension", "disnea", "Hipertensión con disnea: pensar edema agudo de pulmón y daño de órgano diana; SatO2, auscultación y ECG."],
+  ["hipertension", "taquicardia", "Hipertensión con taquicardia: buscar dolor, ansiedad, fiebre, hipertiroidismo, consumo o abstinencia como motor común."],
+  ["hipoglucemia", "agitacion", "La agitación puede ser la propia hipoglucemia: corregir glucemia y reevaluar antes de sedar o etiquetar de ansiedad."],
+  ["hipoglucemia", "sudoracion", "Sudoración con hipoglucemia encaja con respuesta adrenérgica: corregir y buscar causa (insulina, antidiabéticos, alcohol, no comer)."],
+  ["hipoglucemia", "temblor", "Temblor con hipoglucemia encaja con respuesta adrenérgica: corregir glucemia antes de atribuirlo a abstinencia o ansiedad."],
+  ["disnea", "taquicardia", "Disnea con taquicardia: descartar tromboembolismo, infección respiratoria, asma/EPOC e insuficiencia cardíaca según clínica."],
+  ["vomitos", "hipotension", "Vómitos con hipotensión: pensar deshidratación/hipovolemia y causa abdominal o infecciosa; vía venosa y reevaluación."],
+  ["miosis", "alteracion_conciencia", "Miosis con alteración de conciencia: vigilar respiración, pensar opioide/colinérgico y avisar según protocolo."],
+  ["agitacion", "temblor", "Agitación con temblor: descartar abstinencia alcohólica, hipoglucemia, hipertiroidismo y consumo."]
+];
+
+function tieneClave(txt, clave) {
+  let i = txt.indexOf(clave);
+  while (i !== -1) {
+    const antes = txt.slice(Math.max(0, i - 14), i);
+    if (!/(sin |no |niega |ausencia de )$/.test(antes)) return true;
+    i = txt.indexOf(clave, i + clave.length);
+  }
+  return false;
+}
+
+function detectarFactores(txt) {
+  const encontrados = new Set();
+  for (const [clave, f] of Object.entries(FACTORES)) {
+    if (f.claves.some(k => tieneClave(txt, k))) encontrados.add(clave);
+  }
+  const ta = txt.match(/(?:ta|tension|pa)\s*[:=]?\s*(\d{2,3})\s*\/\s*(\d{2,3})/) || txt.match(/\b(\d{3})\s*\/\s*(\d{2,3})\b/);
+  if (ta) {
+    const sis = parseInt(ta[1], 10), dia = parseInt(ta[2], 10);
+    if (sis >= 160 || dia >= 100) encontrados.add("hipertension");
+    if (sis < 90) encontrados.add("hipotension");
+  }
+  const glu = txt.match(/(?:glucemia|glucosa|azucar|gluc)\s*(?:de\s*)?[:=]?\s*(\d{2,3})/);
+  if (glu) {
+    const g = parseInt(glu[1], 10);
+    if (g < 70) encontrados.add("hipoglucemia");
+    if (g >= 250) encontrados.add("hiperglucemia");
+  }
+  const fc = txt.match(/(?:fc|frecuencia cardiaca|pulso)\s*[:=]?\s*(\d{2,3})/);
+  if (fc) {
+    const v = parseInt(fc[1], 10);
+    if (v > 100) encontrados.add("taquicardia");
+    if (v < 50) encontrados.add("bradicardia");
+  }
+  const temp = txt.match(/(?:temperatura|temp)\s*(?:de\s*)?[:=]?\s*(\d{2}(?:[.,]\d)?)/);
+  if (temp && parseFloat(temp[1].replace(",", ".")) >= 38) encontrados.add("fiebre");
+  const sat = txt.match(/(?:sato2|spo2|saturacion|sat)\s*[:=]?\s*(\d{2,3})/);
+  if (sat && parseInt(sat[1], 10) < 94) encontrados.add("hipoxia");
+  return [...encontrados];
+}
+
+function construirCombinacion(claves) {
+  const ordenadas = [...claves].sort((a, b) => FACTORES[a].prioridad - FACTORES[b].prioridad);
+  const notas = INTERACCIONES
+    .filter(([a, b]) => claves.includes(a) && claves.includes(b))
+    .map(([, , texto]) => texto);
+  const unicos = arr => [...new Set(arr)];
+  return {
+    t: "Combinación: " + ordenadas.map(k => FACTORES[k].nombre).join(" + "),
+    a: (notas.length ? notas.join("\n") + "\n" : "") +
+       "Orden de actuación: primero " + FACTORES[ordenadas[0]].nombre +
+       (ordenadas.length > 1 ? ", después " + ordenadas.slice(1).map(k => FACTORES[k].nombre).join(", ") : "") + ".",
+    b: unicos(ordenadas.map(k => FACTORES[k].comprobar)).slice(0, 5).join(" · ") + ".",
+    c: ordenadas.map((k, i) => (i + 1) + ". " + FACTORES[k].pauta).join("\n") +
+       "\nSi no encaja o empeora, usa «Enviar caso a Fer».",
+    d: unicos(ordenadas.map(k => FACTORES[k].alarma)).slice(0, 4).join("; ") + "."
+  };
+}
+
 function pintarCaso(c) {
   const box = document.getElementById("salida-box");
   box.innerHTML = `
@@ -480,16 +677,47 @@ function enviarConsulta() {
   if (!original) return;
   const txt = normalizar(original);
   const clave = detectarCaso(txt);
+  const especificos = ["torax", "sepsis", "rcp", "anafilaxia", "ictus", "convulsion", "hemorragia",
+    "serotoninergico", "anticolinergico", "abstinencia", "opioide", "simpaticomimetico", "agitacion_miosis"];
+  if (clave && especificos.includes(clave)) return mostrarCaso(clave);
+  const factores = detectarFactores(txt);
+  if (factores.length >= 2) return pintarCaso(construirCombinacion(factores));
   if (clave) return mostrarCaso(clave);
+  const mapaFactorCaso = { hipertension: "crisis_hipertensiva" };
+  if (factores.length === 1) {
+    const casoFactor = mapaFactorCaso[factores[0]] || factores[0];
+    if (CASOS[casoFactor]) return mostrarCaso(casoFactor);
+  }
   const signos = signosDetectados(txt);
   pintarCaso({
     t: "No reconocido por las reglas locales",
     a: "Esta página no es una IA: solo reconoce los cuadros programados y el texto no encaja en ninguno. No te invento una evaluación." +
        (signos.length ? "\nSignos que sí he detectado: " + signos.join(", ") + "." : ""),
     b: "Prueba con signos concretos (ej: agitación + pupilas mióticas, disnea + sibilancias, hemiparesia + afasia) o usa los botones de caso rápido.",
-    c: "Si es un caso real y no encaja, trátalo con tu juicio clínico y protocolo local, y pregúntamelo a mí en el chat con los datos clave.",
+    c: "Si es un caso real y no encaja, trátalo con tu juicio clínico y protocolo local, y pulsa «Enviar caso a Fer» para pasármelo con los datos clave.",
     d: "Texto introducido: " + escaparHtml(original)
   });
+}
+
+async function enviarCasoAFer() {
+  const caso = document.getElementById("consulta-inp").value.trim();
+  const box = document.getElementById("salida-box");
+  if (!caso) {
+    box.innerHTML = '<div class="sec s4"><div class="sec-t">Escribe primero el caso</div><div class="sec-b">Motivo, constantes, pupilas, glucemia, nivel de conciencia, medicación o consumo y qué has hecho ya.</div></div>';
+    return;
+  }
+  const texto = "Caso de guardia (sin datos identificativos):\n" + caso +
+    "\n\nSi me falta algún dato clave, pídeme solo ese. Respóndeme breve: orientación principal, dato que lo separa y pautas concretas.";
+  if (navigator.share) {
+    try { await navigator.share({ title: "Caso de guardia", text: texto }); return; }
+    catch (e) { if (e && e.name === "AbortError") return; }
+  }
+  try {
+    await navigator.clipboard.writeText(texto);
+    box.innerHTML = '<div class="sec s2"><div class="sec-t">Caso copiado</div><div class="sec-b">Pégalo en WhatsApp o en el chat con Fer y te respondo con la orientación y las pautas.</div></div>';
+  } catch (e) {
+    box.innerHTML = '<div class="sec s4"><div class="sec-t">No se pudo compartir ni copiar</div><div class="sec-b">Selecciona el texto del caso, cópialo a mano y pégalo en el chat con Fer.</div></div>';
+  }
 }
 
 function limpiarSalida() {
