@@ -308,6 +308,13 @@ const CASOS = {
     c: "Hidratación e insulina solo según prescripción y protocolo local; vía venosa y monitorización si cifras altas o síntomas.",
     d: "Vómitos, respiración rápida/profunda, aliento cetósico, deshidratación importante o deterioro de conciencia: pensar cetoacidosis o estado hiperosmolar."
   },
+  cetoacidosis: {
+    t: "Cetoacidosis diabética hasta demostrar lo contrario",
+    a: "Glucemia HI o hiperglucemia grave con hiperventilación, agitación, habla incomprensible, vómitos o dolor abdominal: pensar cetoacidosis, no ansiedad. ABCDE, constantes completas y nivel de conciencia.",
+    b: "Cetonemia o cetonuria, gasometría venosa si disponible, glucemia de laboratorio, electrolitos y función renal según protocolo, ECG, estado de hidratación, foco infeccioso y si omitió insulina o es debut diabético.",
+    c: "Vía venosa, salino según prescripción y protocolo local, aviso médico y traslado hospitalario. Insulina solo con pauta y control de potasio: nada de insulina a ciegas. Nada por boca si conciencia alterada o vómitos.",
+    d: "Deterioro de conciencia, respiración que se agota, hipotensión, arritmias o deshidratación importante."
+  },
   agitacion_miosis: {
     t: "Agitación con miosis · cuadro discordante",
     a: "No encaja limpio en un solo toxíndrome: la miosis tira a opioide/colinérgico y la agitación con hipertensión tira a simpaticomimético, abstinencia o causa orgánica. Pensar consumo mixto, medicación, abstinencia o patología neurológica antes de etiquetarlo de ansiedad.",
@@ -433,7 +440,9 @@ const SIGNOS = [
   ["sudoración", ["sudoracion", "sudoroso", "sudorosa", "diaforesis"]],
   ["temblor", ["temblor", "temblores"]],
   ["clonus", ["clonus"]],
-  ["convulsión", ["convulsion", "convulsiona", "convulsiones"]]
+  ["convulsión", ["convulsion", "convulsiona", "convulsiones"]],
+  ["hiperventilación", ["hiperventilacion", "hiperventilando", "kussmaul", "taquipnea"]],
+  ["glucemia HI", ["glucemia hi", "glucometro hi", "marca hi", "glucosa hi"]]
 ];
 
 function signosDetectados(txt) {
@@ -452,6 +461,11 @@ function detectarCaso(txt) {
   if (has("sepsis", "septico", "septica")) return "sepsis";
   if (has("ictus", "hemiparesia", "hemiplejia", "desviacion de la comisura", "afasia", "disartria")) return "ictus";
   if (has("hipoglucemia", "glucemia baja", "glucosa baja", "azucar baja", "azucar bajo")) return "hipoglucemia";
+  const hiperglucemiaGrave = has("hiperglucemia", "glucemia alta", "glucosa alta", "azucar alta",
+    "glucemia hi", "glucometro hi", "marca hi", "glucosa hi", "hi en el glucometro");
+  if (hiperglucemiaGrave && has("hiperventil", "kussmaul", "taquipnea", "respiracion rapida",
+      "balbucea", "balbuceo", "habla incomprensible", "no se le entiende", "incoherente",
+      "vomitos", "dolor abdominal", "cetonas", "cetoacidosis")) return "cetoacidosis";
   if (has("convulsion", "convulsiona", "convulsiones", "crisis comicial", "status epileptico")) return "convulsion";
   if (has("hemorragia", "sangrado abundante", "hematemesis", "melena", "hemoptisis")) return "hemorragia";
   if (has("serotonin", "clonus")) return "serotoninergico";
@@ -511,10 +525,15 @@ const FACTORES = {
     pauta: "Compresión si es externa, vía venosa de buen calibre y aviso médico/emergencias.",
     alarma: "hipotensión, taquicardia o sangrado no controlado" },
   alteracion_conciencia: { nombre: "alteración de conciencia", prioridad: 2,
-    claves: ["alteracion de conciencia", "confuso", "confusa", "somnolencia", "estupor", "coma", "obnubilado", "obnubilada"],
+    claves: ["alteracion de conciencia", "confuso", "confusa", "somnolencia", "estupor", "coma", "obnubilado", "obnubilada", "balbucea", "balbuceo", "habla incomprensible", "no se le entiende", "incoherente"],
     comprobar: "glucemia, pupilas, constantes y escala de conciencia",
     pauta: "ABCDE, posición lateral si procede y buscar causa reversible (glucemia, hipoxia, tóxicos, infección).",
     alarma: "deterioro progresivo, convulsión o compromiso de vía aérea" },
+  hiperventilacion: { nombre: "hiperventilación", prioridad: 2,
+    claves: ["hiperventilacion", "hiperventilando", "hiperventila", "kussmaul", "taquipnea", "respiracion rapida", "respira rapido"],
+    comprobar: "frecuencia respiratoria, SatO2, glucemia y nivel de conciencia",
+    pauta: "No atribuirla a ansiedad sin descartar causa metabólica o respiratoria: constantes, glucemia y gasometría si disponible según protocolo.",
+    alarma: "agotamiento respiratorio, alteración de conciencia o SatO2 en caída" },
   bradicardia: { nombre: "bradicardia", prioridad: 2,
     claves: ["bradicardia", "pulso lento", "fc baja"],
     comprobar: "ECG, TA y síntomas (mareo, síncope, dolor torácico)",
@@ -531,7 +550,7 @@ const FACTORES = {
     pauta: "Reposo, repetir TA y no bajarla de golpe sin síntomas de órgano diana ni indicación; tratamiento según prescripción/protocolo.",
     alarma: "dolor torácico, disnea, déficit neurológico, cefalea intensa con vómitos o alteraciones visuales" },
   hiperglucemia: { nombre: "hiperglucemia", prioridad: 3,
-    claves: ["hiperglucemia", "glucemia alta", "glucosa alta", "azucar alta", "azucar alto"],
+    claves: ["hiperglucemia", "glucemia alta", "glucosa alta", "azucar alta", "azucar alto", "glucemia hi", "glucometro hi", "marca hi", "glucosa hi", "hi en el glucometro"],
     comprobar: "cetonemia si disponible, hidratación, vómitos y conciencia",
     pauta: "Buscar causa (infección, deshidratación, corticoides, omisión de insulina); hidratación e insulina solo según prescripción/protocolo.",
     alarma: "vómitos, respiración rápida/profunda, deshidratación importante o deterioro de conciencia" },
@@ -597,6 +616,8 @@ const INTERACCIONES = [
   ["disnea", "taquicardia", "Disnea con taquicardia: descartar tromboembolismo, infección respiratoria, asma/EPOC e insuficiencia cardíaca según clínica."],
   ["vomitos", "hipotension", "Vómitos con hipotensión: pensar deshidratación/hipovolemia y causa abdominal o infecciosa; vía venosa y reevaluación."],
   ["miosis", "alteracion_conciencia", "Miosis con alteración de conciencia: vigilar respiración, pensar opioide/colinérgico y avisar según protocolo."],
+  ["hiperglucemia", "hiperventilacion", "Hiperglucemia con hiperventilación es cetoacidosis hasta demostrar lo contrario: la respiración compensa la acidosis metabólica. Cetonas, gasometría, vía venosa, salino según protocolo, aviso médico y traslado; insulina solo con pauta y control de potasio."],
+  ["hiperventilacion", "agitacion", "Hiperventilación con agitación: descartar causa orgánica o metabólica antes que ansiedad, empezando por glucemia, SatO2 y constantes."],
   ["agitacion", "temblor", "Agitación con temblor: descartar abstinencia alcohólica, hipoglucemia, hipertiroidismo y consumo."]
 ];
 
@@ -678,7 +699,7 @@ function enviarConsulta() {
   const txt = normalizar(original);
   const clave = detectarCaso(txt);
   const especificos = ["torax", "sepsis", "rcp", "anafilaxia", "ictus", "convulsion", "hemorragia",
-    "serotoninergico", "anticolinergico", "abstinencia", "opioide", "simpaticomimetico", "agitacion_miosis"];
+    "serotoninergico", "anticolinergico", "abstinencia", "opioide", "simpaticomimetico", "agitacion_miosis", "cetoacidosis"];
   if (clave && especificos.includes(clave)) return mostrarCaso(clave);
   const factores = detectarFactores(txt);
   if (factores.length >= 2) return pintarCaso(construirCombinacion(factores));
