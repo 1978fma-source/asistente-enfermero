@@ -213,7 +213,7 @@
     </div>
     <div class="row">
       <input type="text" id="vade-comando" placeholder="Di o escribe: niño de 12 kilos, dexametasona 1 mg/ml, hazme el cálculo" style="flex:1;min-width:220px" onkeydown="if(event.key==='Enter')ejecutarComandoVademecum()">
-      <button class="btn btn-pri" onclick="dictarComandoVademecum()">🎤 Hablar</button>
+      <button class="btn btn-pri" onclick="dictarComandoVademecum(this)">🎤 Hablar</button>
       <button class="btn" onclick="ejecutarComandoVademecum()">Calcular</button>
     </div>
     <div id="vade-resultado" class="sec"><div class="sec-t">Cálculo directo</div><div class="sec-b">Pulsa 🎤 Hablar y di peso, fármaco y concentración. Ej: «niño de doce kilos, dexametasona un miligramo mililitro».</div></div>
@@ -1234,73 +1234,86 @@ function crearReconocimiento() {
   return rec;
 }
 
-function dictarComandoVademecum() {
-  const box = document.getElementById("vade-resultado");
-  const rec = crearReconocimiento();
-  if (!rec) {
-    box.innerHTML = '<div class="sec-t">Este navegador no deja dictar</div><div class="sec-b">Escribe el comando en la casilla de arriba y pulsa Calcular. En Chrome del móvil el dictado sí suele funcionar.</div>';
-    return;
-  }
-  box.innerHTML = '<div class="sec-t">Escuchando…</div><div class="sec-b">Di peso, fármaco y concentración. Ej: «niño de doce kilos, dexametasona un miligramo mililitro».</div>';
-  rec.onresult = (e) => {
-    const texto = e.results[0][0].transcript;
-    document.getElementById("vade-comando").value = texto;
-    ejecutarComandoVademecum();
-  };
-  rec.onerror = () => {
-    box.innerHTML = '<div class="sec-t">No te he oído bien</div><div class="sec-b">Prueba otra vez cerca del móvil o escribe el comando y pulsa Calcular.</div>';
-  };
-  rec.start();
-}
-
+// Dictado que aguanta pausas: en el móvil el reconocimiento se corta solo tras
+// cada frase, así que se relanza con una instancia NUEVA en cada ciclo hasta
+// que Fernando pulsa parar. Relanzar la misma instancia falla en Chrome Android.
 let dictadoActivo = null;
 
-function dictarEn(idDestino, boton) {
+function iniciarDictadoContinuo(idDestino, boton, textoBoton, alTerminar, alEscuchar) {
   const destino = document.getElementById(idDestino);
   if (dictadoActivo && dictadoActivo.idDestino === idDestino) {
     dictadoActivo.detener = true;
-    dictadoActivo.rec.stop();
+    if (dictadoActivo.rec) { try { dictadoActivo.rec.stop(); } catch (e) {} }
     return;
   }
   if (dictadoActivo) {
     dictadoActivo.detener = true;
-    dictadoActivo.rec.stop();
+    if (dictadoActivo.rec) { try { dictadoActivo.rec.stop(); } catch (e) {} }
   }
-  const rec = crearReconocimiento();
-  if (!rec) {
-    destino.placeholder = "Este navegador no deja dictar: escribe el texto aquí.";
+  if (!crearReconocimiento()) {
+    destino.placeholder = "Este navegador no deja dictar: escribe el texto aquí o usa el micrófono del teclado.";
     destino.focus();
     return;
   }
-  rec.continuous = true;
-  rec.interimResults = true;
-  const estado = { idDestino: idDestino, rec: rec, detener: false, boton: boton || null };
+  const estado = { idDestino: idDestino, rec: null, detener: false, boton: boton || null,
+                   textoBoton: textoBoton, alTerminar: alTerminar || null, fallosSeguidos: 0 };
   dictadoActivo = estado;
-  if (boton) boton.textContent = "⏹ Parar dictado";
-  destino.placeholder = "Escuchando… habla con calma, aguanta las pausas. Pulsa «Parar dictado» al terminar.";
-  rec.onresult = (e) => {
-    for (let i = e.resultIndex; i < e.results.length; i++) {
-      if (e.results[i].isFinal) {
-        const texto = e.results[i][0].transcript.trim();
-        if (texto) destino.value = destino.value.trim() ? destino.value.trim() + " " + texto : texto;
-      }
-    }
-  };
-  rec.onerror = (e) => {
-    if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-      estado.detener = true;
-      destino.placeholder = "Sin permiso de micrófono: actívalo en el navegador o escribe el texto.";
-    }
-    // "no-speech" y "aborted" en pausas: se relanza en onend si no has parado tú.
-  };
-  rec.onend = () => {
-    if (!estado.detener && dictadoActivo === estado) {
-      try { rec.start(); return; } catch (err) { /* sigue al cierre */ }
-    }
+  if (boton) boton.textContent = "⏹ Parar";
+  if (alEscuchar) alEscuchar();
+
+  const cerrar = () => {
     if (dictadoActivo === estado) dictadoActivo = null;
-    if (boton) boton.textContent = "🎤 Dictar";
+    if (boton) boton.textContent = textoBoton;
+    if (estado.alTerminar) estado.alTerminar();
   };
-  rec.start();
+
+  const ciclo = () => {
+    if (estado.detener || dictadoActivo !== estado) { cerrar(); return; }
+    const rec = crearReconocimiento();
+    estado.rec = rec;
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.onresult = (e) => {
+      estado.fallosSeguidos = 0;
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        if (e.results[i].isFinal) {
+          const texto = e.results[i][0].transcript.trim();
+          if (texto) destino.value = destino.value.trim() ? destino.value.trim() + " " + texto : texto;
+        }
+      }
+    };
+    rec.onerror = (e) => {
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+        estado.detener = true;
+        destino.placeholder = "Sin permiso de micrófono: actívalo en el navegador o usa el micrófono del teclado.";
+      } else if (e.error !== "no-speech" && e.error !== "aborted") {
+        estado.fallosSeguidos++;
+        if (estado.fallosSeguidos >= 5) estado.detener = true;
+      }
+    };
+    rec.onend = () => {
+      if (estado.detener || dictadoActivo !== estado) { cerrar(); return; }
+      setTimeout(ciclo, 250);
+    };
+    try { rec.start(); } catch (err) { setTimeout(ciclo, 400); }
+  };
+  ciclo();
+}
+
+function dictarComandoVademecum(boton) {
+  const box = document.getElementById("vade-resultado");
+  iniciarDictadoContinuo("vade-comando", boton, "🎤 Hablar",
+    () => { if (document.getElementById("vade-comando").value.trim()) ejecutarComandoVademecum(); },
+    () => {
+      document.getElementById("vade-comando").value = "";
+      box.innerHTML = '<div class="sec-t">Escuchando… pulsa ⏹ Parar al terminar</div><div class="sec-b">Habla con calma, aguanta las pausas. Ej: «niño de doce kilos… mi bote de apiretal… cuánto le doy».</div>';
+    });
+}
+
+function dictarEn(idDestino, boton) {
+  const destino = document.getElementById(idDestino);
+  iniciarDictadoContinuo(idDestino, boton, "🎤 Dictar", null,
+    () => { destino.placeholder = "Escuchando… habla con calma, aguanta las pausas. Pulsa «⏹ Parar» al terminar."; });
 }
 
 function filtrarFarma() {
